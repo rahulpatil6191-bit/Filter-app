@@ -1,0 +1,176 @@
+<!DOCTYPE html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+body{font-family:Arial;margin:12px;background:#0f172a;color:#fff}
+textarea{width:100%;height:220px;font-size:15px;border-radius:10px;padding:10px;box-sizing:border-box}
+button{padding:13px;margin:7px 5px 7px 0;font-size:16px;border:0;border-radius:10px;background:#0284c7;color:#fff;font-weight:bold}
+.green{background:#16a34a}.red{background:#dc2626}.grey{background:#334155}
+img{width:100%;border-radius:12px}
+table{width:100%;border-collapse:collapse;margin:10px 0}
+td,th{padding:6px;font-size:14px}
+input,select{padding:10px;font-size:16px;border-radius:8px;border:0}
+input[type=number]{width:58px;text-align:center}
+#msg,#smsg{color:#7dd3fc;font-weight:bold;margin:8px 0;line-height:1.6}
+</style></head><body>
+<h2>Cartridge & Bag Filter</h2>
+<input type="date" id="dt">
+<input id="myname" placeholder="Name" style="width:150px">
+<table>
+<tr><th>Item</th><th>Opening</th><th>Received</th><th>Monthly</th></tr>
+<tr><td>Cartridge 20"</td><td><input id="o0" type="number" value="1"></td><td><input id="r0" type="number" value="0"></td><td><input id="t0" type="number" value="18"></td></tr>
+<tr><td>Cartridge 30"</td><td><input id="o1" type="number" value="0"></td><td><input id="r1" type="number" value="0"></td><td><input id="t1" type="number" value="2"></td></tr>
+<tr><td>Cartridge 40"</td><td><input id="o2" type="number" value="0"></td><td><input id="r2" type="number" value="0"></td><td><input id="t2" type="number" value="8"></td></tr>
+<tr><td>Bag Filter 25 Micron</td><td><input id="o3" type="number" value="4"></td><td><input id="r3" type="number" value="0"></td><td><input id="t3" type="number" value="46"></td></tr>
+</table>
+<h3>New Stock</h3>
+<select id="sitem"></select>
+<input id="sqty" type="number" placeholder="Qty" style="width:80px">
+<button class="green" onclick="addStock()">Add Stock</button>
+<button onclick="stockList()">Stock List</button>
+<button class="red" onclick="undoStock()">Undo</button>
+<div id="smsg"></div>
+<textarea id="box" placeholder="Paste"></textarea><br>
+<button onclick="gen()">Generate Image</button>
+<button class="green" onclick="shareImg()">Share</button>
+<button class="grey" onclick="down()">Download</button>
+<button onclick="saveDay()">Save</button>
+<button onclick="monthly()">Monthly Report</button>
+<button class="grey" onclick="box.value='';msg.textContent='Clear'">Clear Paste</button><br>
+<select id="hist"></select>
+<button onclick="loadDay()">Open</button>
+<button class="red" onclick="delDay()">Delete</button><br>
+<button onclick="excel()">Excel</button>
+<button onclick="graph()">Graph</button>
+<button onclick="daysLeft()">Stock Days</button>
+<button onclick="backup()">Backup</button>
+<label style="background:#334155;padding:13px;border-radius:10px;font-weight:bold">Restore
+<input type="file" id="res" accept=".json" style="display:none"></label>
+<div id="msg"></div>
+<img id="pre">
+<canvas id="cv" style="display:none"></canvas>
+<script>
+let items=['Cartridge 20"','Cartridge 30"','Cartridge 40"','Bag Filter 25 Micron'];
+sitem.innerHTML=items.map((x,i)=>'<option value="'+i+'">'+x+'</option>').join('');
+dt.value=new Date().toISOString().slice(0,10);
+myname.value=localStorage.getItem('myname')||'';
+myname.oninput=()=>localStorage.setItem('myname',myname.value);
+function db(){return JSON.parse(localStorage.getItem('filterDB')||'{}')}
+function setdb(d){localStorage.setItem('filterDB',JSON.stringify(d));refresh()}
+function refresh(){hist.innerHTML=Object.keys(db()).sort().map(x=>'<option>'+x+'</option>').join('')}
+refresh();
+box.addEventListener('input',()=>{
+ let m=box.value.match(/Date:\s*(\d{2})\/(\d{2})\/(\d{4})/i);
+ if(m)dt.value=m[3]+'-'+m[2]+'-'+m[1];
+ let p=parse(),got=[];
+ if(p.found[0])got.push('A');if(p.found[1])got.push('B');if(p.found[2])got.push('C');
+ msg.textContent=got.length?got.join(' ')+' Report Ready':'Paste Report';
+});
+function parse(){
+ let used=[[0,0,0,0],[0,0,0,0],[0,0,0,0]],found=[0,0,0];
+ let parts=box.value.split(/Shift\s*:\s*-?\s*([ABC])/i);
+ for(let i=1;i<parts.length;i+=2){
+  let s='ABC'.indexOf(parts[i].toUpperCase());
+  let nums=[...parts[i+1].matchAll(/Used\s*:\s*-?\s*(\d+)/gi)].map(x=>+x[1]);
+  if(s>=0&&nums.length>=4){used[s]=nums.slice(0,4);found[s]=1}
+ }
+ return{used,found};
+}
+function calc(){
+ let p=parse(),rows=[];
+ for(let i=0;i<4;i++){
+  let o=+document.getElementById('o'+i).value||0;
+  let r=+document.getElementById('r'+i).value||0;
+  let mt=+document.getElementById('t'+i).value||0;
+  let a=p.used[0][i],b=p.used[1][i],c=p.used[2][i],tot=a+b+c;
+  rows.push({item:items[i],o,r,a,b,c,tot,close:o+r-tot,monthly:mt+tot});
+ }
+ return{rows,found:p.found};
+}
+function draw(title,sub,heads,rows,remark){
+ cv.width=1200;cv.height=190+rows.length*72+170;
+ let g=cv.getContext('2d');
+ g.fillStyle='#fff';g.fillRect(0,0,cv.width,cv.height);
+ g.fillStyle='#075985';g.fillRect(0,0,cv.width,105);
+ g.fillStyle='#fff';g.font='bold 36px Arial';g.textAlign='center';
+ g.fillText(title,600,48);g.font='26px Arial';g.fillText(sub,600,86);
+ let w=heads.length==9?[330,115,115,90,90,90,120,115,125]:[380,150,150,150,150,150];
+ let x=20,y=130;g.font='bold 21px Arial';
+ heads.forEach((h,i)=>{
+  g.fillStyle='#e0f2fe';g.fillRect(x,y,w[i],58);
+  g.strokeStyle='#94a3b8';g.strokeRect(x,y,w[i],58);
+  g.fillStyle='#000';g.fillText(h,x+w[i]/2,y+37);x+=w[i];
+ });
+ y+=58;g.font='bold 23px Arial';
+ rows.forEach(r=>{x=20;r.forEach((v,i)=>{
+  let low=(i==r.length-2&&v<=50);
+  g.fillStyle=low?'#fee2e2':'#fff';g.fillRect(x,y,w[i],62);
+  g.strokeStyle='#cbd5e1';g.strokeRect(x,y,w[i],62);
+  g.fillStyle=low?'red':'#000';g.textAlign=i==0?'left':'center';
+  g.fillText(v,i==0?x+12:x+w[i]/2,y+40);x+=w[i];
+ });y+=62});
+ g.textAlign='left';g.fillStyle='#000';g.font='bold 25px Arial';
+ g.fillText('Remark:',25,y+45);g.font='bold 24px Arial';
+ remark.forEach((r,i)=>{g.fillStyle='red';g.fillText(r,25,y+85+i*34)});
+ if(myname.value){g.fillStyle='#000';g.font='bold 24px Arial';g.textAlign='right';g.fillText('Report by: '+myname.value,1175,cv.height-20);}
+ pre.src=cv.toDataURL('image/png');
+}
+function gen(){
+ let x=calc();
+ msg.textContent=x.found.join('')=='111'?'A B C Report Ready':'Warning: A B C Report Not Found';
+ let rem=x.rows.filter(r=>r.close<=50).map(r=>r.item+' LOW STOCK: '+r.close+' Nos');
+ if(!rem.length)rem=['Stock Available'];
+ draw('CARTRIDGE & BAG FILTER','Date: '+dt.value.split('-').reverse().join('/')+'   Shift: A + B + C',
+ ['Item','Opening','Received','A','B','C','Total Used','Closing','Monthly'],
+ x.rows.map(r=>[r.item,r.o,r.r,r.a,r.b,r.c,r.tot,r.close,r.monthly]),rem);
+}
+function saveDay(){let d=db(),x=calc();d[dt.value]={rows:x.rows,txt:box.value};setdb(d);msg.textContent='Saved: '+dt.value;gen();}
+function loadDay(){
+ let x=db()[hist.value];if(!x)return;dt.value=hist.value;box.value=x.txt||'';
+ x.rows.forEach((r,i)=>{document.getElementById('o'+i).value=r.o;document.getElementById('r'+i).value=r.r;document.getElementById('t'+i).value=r.monthly-r.tot;});gen();
+}
+function delDay(){if(!hist.value)return;let d=db();delete d[hist.value];setdb(d);msg.textContent='Deleted: '+hist.value;}
+function monthly(){
+ let d=db(),mon=dt.value.slice(0,7);
+ let days=Object.keys(d).filter(x=>x.startsWith(mon)).sort();
+ if(!days.length){msg.textContent='No Data For This Month';return}
+ let rows=items.map((it,i)=>{let used=0,rec=0;days.forEach(day=>{used+=d[day].rows[i].tot;rec+=d[day].rows[i].r});let last=d[days[days.length-1]].rows[i];return[it,rec,used,last.close,last.monthly];});
+ draw('MONTHLY REPORT','Month: '+mon+'   Days: '+days.length,['Item','Received','Total Used','Closing','Monthly'],rows,['Total Days: '+days.length]);
+ msg.textContent='Monthly Report Ready';
+}
+function stockDB(){return JSON.parse(localStorage.getItem('stockDB')||'[]')}
+function addStock(){
+ let i=+sitem.value,q=+sqty.value;if(!q||q<=0){smsg.textContent='Enter Qty';return}
+ let r=document.getElementById('r'+i);r.value=(+r.value||0)+q;
+ let d=stockDB();d.push({date:dt.value,item:items[i],qty:q});localStorage.setItem('stockDB',JSON.stringify(d));
+ smsg.textContent=items[i]+' +'+q+' Nos Added. Received: '+r.value;sqty.value='';gen();
+}
+function stockList(){let d=stockDB();msg.innerHTML=d.length?d.map(x=>x.date+' '+x.item+' +'+x.qty+' Nos').join('<br>'):'No Stock Record';}
+function undoStock(){
+ let d=stockDB(),last=d.pop();if(!last){smsg.textContent='Nothing To Undo';return}
+ let i=items.indexOf(last.item),r=document.getElementById('r'+i);r.value=Math.max(0,(+r.value||0)-last.qty);
+ localStorage.setItem('stockDB',JSON.stringify(d));smsg.textContent='Undo: '+last.item+' -'+last.qty+' Nos';gen();
+}
+function daysLeft(){let x=calc();msg.innerHTML=x.rows.map(r=>r.item+': Stock '+r.close+' Nos, '+(r.tot>0?Math.floor(r.close/r.tot)+' Days':'No Use')).join('<br>');}
+function excel(){
+ let d=db(),csv='Date,Item,Opening,Received,A,B,C,Total Used,Closing,Monthly\n';
+ Object.keys(d).sort().forEach(day=>d[day].rows.forEach(r=>{csv+=[day,'"'+r.item+'"',r.o,r.r,r.a,r.b,r.c,r.tot,r.close,r.monthly].join(',')+'\n';}));
+ let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='filter-report.csv';a.click();
+}
+function backup(){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([localStorage.getItem('filterDB')||'{}'],{type:'application/json'}));a.download='filter-backup.json';a.click();}
+res.onchange=async()=>{localStorage.setItem('filterDB',await res.files[0].text());refresh();msg.textContent='Backup Restored';};
+function graph(){
+ let d=db(),days=Object.keys(d).sort().slice(-15);if(!days.length){msg.textContent='Save First';return}
+ cv.width=1200;cv.height=700;let g=cv.getContext('2d');
+ g.fillStyle='#fff';g.fillRect(0,0,1200,700);g.fillStyle='#075985';g.fillRect(0,0,1200,90);
+ g.fillStyle='#fff';g.font='bold 34px Arial';g.textAlign='center';g.fillText('DAILY TOTAL USED GRAPH',600,58);
+ let vals=days.map(day=>d[day].rows.reduce((s,r)=>s+r.tot,0));let max=Math.max(...vals,1);
+ vals.forEach((v,i)=>{let h=v/max*420,x=70+i*(1050/days.length);g.fillStyle='#0284c7';g.fillRect(x,560-h,55,h);g.fillStyle='#000';g.font='22px Arial';g.fillText(v,x+27,545-h);g.save();g.translate(x+27,585);g.rotate(-0.6);g.textAlign='right';g.fillText(days[i].slice(5),0,0);g.restore();});
+ pre.src=cv.toDataURL('image/png');
+}
+function down(){let a=document.createElement('a');a.href=cv.toDataURL('image/png');a.download='filter-report.png';a.click();}
+async function shareImg(){
+ let blob=await(await fetch(cv.toDataURL('image/png'))).blob();
+ let f=new File([blob],'filter-report.png',{type:'image/png'});
+ if(navigator.share)await navigator.share({files:[f]});else down();
+}
+</script></body></html>
