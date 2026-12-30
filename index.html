@@ -173,4 +173,4 @@ async function shareImg(){
  let f=new File([blob],'filter-report.png',{type:'image/png'});
  if(navigator.share)await navigator.share({files:[f]});else down();
 }
-</script></body></html>
+let _ins=[...document.querySelectorAll('input')].filter(e=>e.type=='number');_ins.forEach((e,i)=>{let v=localStorage.getItem('num'+i);if(v!==null)e.value=v;e.addEventListener('input',()=>{localStorage.setItem('num'+i,e.value);if(typeof calc=='function')calc()})});if(typeof calc=='function')calc();</script></body></html>
